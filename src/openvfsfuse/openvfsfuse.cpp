@@ -687,16 +687,20 @@ static int openVFSfuse_release(const char *orig_path, struct fuse_file_info *fi)
     return 0;
 }
 
-static int openVFSfuse_fsync(const char *orig_path, int isdatasync, struct fuse_file_info *fi)
+static int openVFSfuse_fsync(const char *orig_path, [[maybe_unused]] int isdatasync, struct fuse_file_info *fi)
 {
     const auto path = getInternalPath(orig_path);
-
-    (void)orig_path;
-    (void)isdatasync;
-    (void)fi;
+#ifdef __APPLE__
+    const int res = fsync(fi->fh);
+#else
+    const int res = isdatasync ? fdatasync(fi->fh) : fsync(fi->fh);
+#endif
+    if (res == -1) {
+        const auto error = errno;
+        openvfsfuse_log(path, "fsync", -1, "");
+        return -error;
+    }
     openvfsfuse_log(path, "fsync", 0, "");
-
-    // TODO:: immplement
     return 0;
 }
 
