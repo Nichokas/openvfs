@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <fuse3/fuse.h>
 #include <getopt.h>
 #include <iostream>
 #include <optional>
@@ -21,6 +22,10 @@ using json = nlohmann::json;
 
 namespace {
 constexpr int MaxFuseArgs = 32;
+
+// open() blocks a worker thread until the client hydrated the file. The client
+// writes the file through this mount, so there must always be a free thread.
+constexpr int MaxWorkerThreads = 1024;
 
 const std::string ConfigIgnoreAppsStr = "ignoreApps";
 const std::string ConfigByNameStr = "byName";
@@ -47,6 +52,10 @@ std::optional<openVFSfuse_Args> processArgs(int argc, char *argv[])
     // the init function called openVFSfuse_init()
     // auto_umount: Unmount the fuse layer automatically if the app crashes.
     std::vector<std::string> opts{"auto_unmount"};
+    // libfuse 3.12 introduced the option together with a default limit of 10
+    if (fuse_version() >= 312) {
+        opts.push_back("max_threads=" + std::to_string(MaxWorkerThreads));
+    }
 
     while ((res = getopt(argc, argv, "hpfdi:o:s:")) != -1) {
         switch (res) {
