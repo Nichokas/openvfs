@@ -492,6 +492,28 @@ static int openVFSfuse_truncate(const char *orig_path, off_t size, fuse_file_inf
     int res;
 
     const auto path = getInternalPath(orig_path);
+    if (!fi && !callerBelongsToProcess(fuse_get_context()->pid, _jobs.desktopClientPid())) {
+        auto attribs = OpenVFS::PlaceHolderAttributes::fromAttributes(path);
+        if (attribs && attribs->state != OpenVFS::Constants::States::Hydrated) {
+            // The kernel locks the file during this call, so the client can't
+            // hydrate it now. Without the content only size 0 is possible.
+            if (size != 0 || !attribs->isOk() || attribs->state != OpenVFS::Constants::States::DeHydrated) {
+                openvfsfuse_log(path, "truncate", -1, "the file is not hydrated");
+                return -EOPNOTSUPP;
+            }
+            attribs->state = OpenVFS::Constants::States::Hydrated;
+            attribs->size = 0;
+            const auto data = attribs->toData();
+            res = Xattr::setxattr(path, OpenVFS::Constants::XAttributeNames::Data.data(), reinterpret_cast<const char *>(data.data()), data.size(), 0);
+            if (res < 0) {
+                return res;
+            }
+            // the size of the empty placeholder doesn't change, so the mtime has to be set
+            const timespec times[2] = {{.tv_sec = 0, .tv_nsec = UTIME_OMIT}, {.tv_sec = 0, .tv_nsec = UTIME_NOW}};
+            return utimensat(AT_FDCWD, path.c_str(), times, AT_SYMLINK_NOFOLLOW) == -1 ? -errno : 0;
+        }
+    }
+
     // fi is set when the truncation goes through an open descriptor and null
     // for a path-based truncate(). Truncating through a descriptor must not be
     // re-checked against the file's mode, so use it when it is there.
