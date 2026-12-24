@@ -22,3 +22,9 @@ install(FILES
 install(TARGETS openvfs
         EXPORT OpenVFSConfig ${KDE_INSTALL_TARGETS_DEFAULT_ARGS}
 )
+
+if(BUILD_TESTING)
+    add_executable(attributes_test tests/attributes_test.cpp)
+    target_link_libraries(attributes_test PRIVATE openvfs)
+    add_test(NAME attributes_test COMMAND attributes_test)
+endif()

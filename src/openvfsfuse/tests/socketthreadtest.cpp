@@ -152,6 +152,15 @@ int main()
     check(lateResult == HydJobResult::Succeeded, "a late reply is picked up");
     check(latency < 10s, "a late reply is not delayed by a growing backoff");
 
+    // JSON can't represent this name, only this job may fail
+    jobs.insert(108, HydJob{._state = HydJobState::Running});
+    auto invalidName = std::make_shared<MsgData>();
+    invalidName->msg = "V2/HYDRATE_FILE";
+    invalidName->file = "/sync/invalid\xff";
+    invalidName->id = 108;
+    socketThread.PostMsg(invalidName);
+    check(jobs.waitForJob(108, 5s) == HydJobResult::Failed, "a file name that is not UTF-8 fails the job");
+
     // A caller must never be left waiting for a message that was never queued.
     socketThread.ExitThread();
     auto dropped = std::make_shared<MsgData>();

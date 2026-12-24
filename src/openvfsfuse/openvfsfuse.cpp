@@ -242,7 +242,7 @@ static int openVFSfuse_getattr(const char *orig_path, struct stat *stbuf, fuse_f
     // read the virtual size if it is not a dir and has a dehydrated attribute
     if (!S_ISDIR(stbuf->st_mode)) {
         if (const auto attr = OpenVFS::PlaceHolderAttributes::fromAttributes(path)) {
-            if (attr->state == OpenVFS::Constants::States::DeHydrated) {
+            if (attr->isOk() && attr->state == OpenVFS::Constants::States::DeHydrated) {
                 stbuf->st_size = static_cast<decltype(stbuf->st_size)>(attr->size);
             }
         }
@@ -562,6 +562,10 @@ static int openVFSfuse_open(const char *orig_path, struct fuse_file_info *fi)
         openvfsfuse_log(path, "open", res, "Desktop client tries to access, bypassing!");
     } else {
         const auto attribs = OpenVFS::PlaceHolderAttributes::fromAttributes(path);
+        if (attribs && !attribs->isOk()) {
+            openvfsfuse_log(path, "open", -1, "invalid placeholder attributes");
+            return -EIO;
+        }
         if (attribs && attribs->state == OpenVFS::Constants::States::DeHydrated) {
             // the file is virtual. It will be hydrated if the calling instance
             // is not on the ignore list

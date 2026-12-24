@@ -33,10 +33,16 @@ OpenVFS::Registration OpenVFS::Registration::fromData(const std::filesystem::pat
         out._error = "Invalid path";
         return out;
     }
-    const auto j = nlohmann::json::from_msgpack(d);
-    auto info = Registration(absolutePath, j.at(Constants::name(Constants::RegistrationAttributes::Owner)));
-    info._version = j.at(Constants::name(Constants::RegistrationAttributes::Version));
-    return info;
+    try {
+        const auto j = nlohmann::json::from_msgpack(d);
+        auto info = Registration(absolutePath, j.at(Constants::name(Constants::RegistrationAttributes::Owner)));
+        info._version = j.at(Constants::name(Constants::RegistrationAttributes::Version));
+        return info;
+    } catch (const nlohmann::json::exception &e) {
+        Registration out(absolutePath);
+        out._error = std::format("Invalid registration info: {}", e.what());
+        return out;
+    }
 }
 
 OpenVFS::Registration OpenVFS::Registration::fromAttributes(const std::filesystem::path &absolutePath)
@@ -90,10 +96,18 @@ OpenVFS::PlaceHolderAttributes OpenVFS::PlaceHolderAttributes::fromData(const st
     if (d.empty()) {
         return {absolutePath};
     }
-    const auto j = nlohmann::json::from_msgpack(d);
-    return {absolutePath, j.at(Constants::name(Constants::Attributes::Etag)), j.at(Constants::name(Constants::Attributes::FileId)),
-        j.at(Constants::name(Constants::Attributes::Size)), j.at(Constants::name(Constants::Attributes::State)),
-        j.at(Constants::name(Constants::Attributes::PinState))};
+    try {
+        const auto j = nlohmann::json::from_msgpack(d);
+        return {absolutePath, j.at(Constants::name(Constants::Attributes::Etag)), j.at(Constants::name(Constants::Attributes::FileId)),
+            j.at(Constants::name(Constants::Attributes::Size)), j.at(Constants::name(Constants::Attributes::State)),
+            j.at(Constants::name(Constants::Attributes::PinState))};
+    } catch (const nlohmann::json::exception &e) {
+        std::cerr << "Invalid placeholder attributes for " << absolutePath << ": " << e.what() << std::endl;
+        // the content may be missing, so the file must not pass as hydrated
+        PlaceHolderAttributes out(absolutePath);
+        out.state = Constants::States::DeHydrated;
+        return out;
+    }
 }
 
 std::optional<OpenVFS::PlaceHolderAttributes> OpenVFS::PlaceHolderAttributes::fromAttributes(const std::filesystem::path &absolutePath)

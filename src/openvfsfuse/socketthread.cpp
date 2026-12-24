@@ -160,7 +160,13 @@ bool SocketThread::socketSendMsg(std::shared_ptr<MsgData> msgData)
         {"id", std::to_string(msgData->id)}, {"arguments", {{"file", msgData->file}, {"fileId", msgData->fileId}, {"requester", msgData->requester}}}};
 
     msg += ":";
-    msg += j.dump();
+    try {
+        msg += j.dump();
+    } catch (const json::exception &e) {
+        // JSON can't represent file names that are not valid UTF-8
+        std::cerr << "Failed to create the message " << msgData->id << ": " << e.what() << std::endl;
+        return false;
+    }
     msg += '\n';
 
     cout << "Raw message: " << msg << endl;
